@@ -1,0 +1,13 @@
+# ko builds the container image without a Dockerfile.
+# Phase 3 will switch defaultBaseImage to a digest-pinned image that ships git.
+defaultBaseImage: cgr.dev/chainguard/static:latest
+builds:
+  - id: reconcile
+    main: ./cmd/reconcile
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ if index .Env "VERSION" }}{{ .Env.VERSION }}{{ else }}dev{{ end }}
