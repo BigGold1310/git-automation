@@ -1,0 +1,60 @@
+name: reconcile
+# Reconciles GitHub repositories with repos.yaml using the published image.
+on:
+  push:
+    branches: [main]
+    paths: [repos.yaml, .github/workflows/reconcile.yml]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only log planned actions"
+        type: boolean
+        default: true
+      only:
+        description: "Restrict to one repository name (optional)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reconcile
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    env:
+      # Pin to a version tag (or digest) for reproducible runs.
+      IMAGE: ${{ vars.RECONCILE_IMAGE || 'ghcr.io/biggold1310/git-automation:latest' }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+      ONLY: ${{ inputs.only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Preferred: a short-lived GitHub App installation token. Used when the
+      # repository variable GH_APP_CLIENT_ID is set; otherwise the PAT secret
+      # GH_PROVISION_TOKEN is used.
+      - id: app
+        if: ${{ vars.GH_APP_CLIENT_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+      - name: Reconcile
+        env:
+          GH_PROVISION_TOKEN: ${{ steps.app.outputs.token || secrets.GH_PROVISION_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::${GH_PROVISION_TOKEN}"
+          args=(--config /config/repos.yaml)
+          [ "$DRY_RUN" = true ] && args+=(--dry-run)
+          [ -n "$ONLY" ] && args+=(--only "$ONLY")
+          docker run --rm \
+            -e GH_PROVISION_TOKEN \
+            -e GITHUB_API_URL \
+            -v "$PWD/repos.yaml:/config/repos.yaml:ro" \
+            "$IMAGE" "${args[@]}"

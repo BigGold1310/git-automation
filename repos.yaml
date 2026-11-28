@@ -1,0 +1,25 @@
+# Desired state of your GitHub repositories. GitHub is the source of truth.
+# Replace the owner and repos below, then see README.md ("First run").
+defaults:                       # applied to every repo unless overridden
+  github_owner: BigGold1310     # your user or organization
+  visibility: public            # private | public
+  default_branch: main
+  has_issues: true
+  has_wiki: false
+  delete_branch_on_merge: true
+  merge_methods: [rebase]       # any of: merge, squash, rebase (at least one)
+
+repos:
+  fun4brain:
+    description: "Fun4Brain webpage"
+  operating-systems:
+    description: "Custom Fedora Atomic (Wayblue) images"
+    visibility: public
+  fork-crossplane-cli:
+    fork_of: crossplane/cli
+  # A fork of an upstream repository (the repo name below is the fork's name).
+  # Note: on a personal account a fork of a public repo is public.
+  # some-fork:
+  #   fork_of: upstream-owner/upstream-repo
+  #   visibility: public
+  #   description: "My fork of upstream-repo"
