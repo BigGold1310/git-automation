@@ -1,0 +1,28 @@
+# Desired state of your GitHub repositories. GitHub is the source of truth.
+# See README.md ("First run") before the first live run.
+github_owner: BigGold1310       # your user or organization (one owner per file)
+
+defaults:                       # normal repositories
+  visibility: public            # private | public
+  default_branch: main
+  has_issues: true
+  has_wiki: false
+  delete_branch_on_merge: true
+  merge_methods: [rebase]       # any of: merge, squash, rebase (at least one)
+
+fork_defaults:                  # forks only; visibility and default branch are
+  has_issues: false             # inherited from the upstream and cannot be set
+  has_wiki: false
+  delete_branch_on_merge: true
+  merge_methods: [rebase]
+
+repos:
+  fun4brain:
+    description: "Fun4Brain webpage"
+  operating-systems:
+    description: "Custom Fedora Atomic (Wayblue) images"
+    visibility: public
+  # A fork. The key is the fork's name; GitHub allows one fork of an upstream
+  # per account, so use the name of your existing fork if you already have one.
+  fork-crossplane-cli:
+    fork_of: crossplane/cli
