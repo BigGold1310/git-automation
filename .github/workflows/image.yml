@@ -1,0 +1,49 @@
+name: image
+# Builds and publishes the container image with ko (no Dockerfile).
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: ["**.go", "go.*", ".ko.yaml", ".github/workflows/image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # push to ghcr.io with GITHUB_TOKEN
+    env:
+      KO_DOCKER_REPO: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$GITHUB_TOKEN" | ko login ghcr.io --username "$ACTOR" --password-stdin
+      - name: Build and push
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tags="sha-${GITHUB_SHA::7}"
+          if [ "$REF_TYPE" = tag ]; then
+            VERSION="${REF_NAME#v}"
+            tags="$tags,$VERSION,latest"
+          else
+            VERSION="edge-${GITHUB_SHA::7}"
+            tags="$tags,edge"
+          fi
+          export VERSION
+          # KO_DOCKER_REPO must be lower case.
+          KO_DOCKER_REPO="$(echo "$KO_DOCKER_REPO" | tr '[:upper:]' '[:lower:]')" \
+            ko build ./cmd/reconcile --bare --platform=linux/amd64,linux/arm64 --tags "$tags"
