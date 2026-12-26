@@ -187,6 +187,16 @@ func (t *Target) planOne(ctx context.Context, spec config.Repo, info *ownerInfo)
 		}
 		pc.BranchExists = exists
 	}
+	if cur != nil && spec.BlockForcePush {
+		rs, err := t.findRuleset(ctx, spec.GitHubOwner, spec.Name)
+		switch {
+		case needsPaidPlan(err):
+			pc.NoRulesets = true
+		case err != nil:
+			return failed(a, "read rulesets: %v", err)
+		}
+		pc.Ruleset = rs
+	}
 	return planRepo(spec, cur, pc)
 }
 
@@ -229,15 +239,23 @@ func (t *Target) Apply(ctx context.Context, a target.Action) error {
 	if !ok {
 		return fmt.Errorf("internal error: action for %q has no payload", a.Repo)
 	}
+	var err error
 	switch a.Kind {
 	case target.Create:
-		return t.create(ctx, p)
+		err = t.create(ctx, p)
 	case target.CreateFork:
-		return t.fork(ctx, p)
+		err = t.fork(ctx, p)
 	case target.Update:
-		return t.edit(ctx, p.Spec, p.Edit)
+		if p.Edit != nil {
+			err = t.edit(ctx, p.Spec, p.Edit)
+		}
+	default:
+		return fmt.Errorf("internal error: cannot apply %q", a.Kind)
 	}
-	return fmt.Errorf("internal error: cannot apply %q", a.Kind)
+	if err != nil || !p.SetRuleset {
+		return err
+	}
+	return t.setRuleset(ctx, p.Spec, p.RulesetID)
 }
 
 func (t *Target) create(ctx context.Context, p payload) error {

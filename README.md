@@ -36,6 +36,7 @@ defaults:                      # normal repositories
   has_wiki: false
   delete_branch_on_merge: true
   merge_methods: [squash]      # any of: merge, squash, rebase (at least one)
+  block_force_push: true       # default: false
 
 fork_defaults:                 # forks only (see below)
   has_issues: false
@@ -69,7 +70,8 @@ Add an entry under `repos:` and push to `main`. The workflow creates it.
 `fork_of: owner/repo` makes the entry a fork of that upstream; the key under
 `repos:` is the fork's name. Forks take their settings from `fork_defaults`, never
 from `defaults`, so the two tables do not mix. A fork entry may set `description`,
-`has_issues`, `has_wiki`, `delete_branch_on_merge` and `merge_methods`.
+`has_issues`, `has_wiki`, `delete_branch_on_merge`, `merge_methods` and
+`block_force_push`.
 `visibility` and `default_branch` are an error on a fork (and in `fork_defaults`):
 GitHub inherits both from the upstream, so the tool never changes them. Without a
 setting anywhere, a fork gets issues off (like a fresh GitHub fork), wiki off,
@@ -87,6 +89,14 @@ Fork problems are warnings, not failures: the run logs them, shows
 mismatch (see above), a repo that is not a fork of the expected upstream, and a
 fork that does not show up in time. Fix the config or the existing fork, then re-run. All other
 errors still fail the run.
+
+### Force pushes
+
+`block_force_push: true` keeps a ruleset named `git-automation: block force push`
+on the default branch (for forks, whatever their default branch is). Setting it
+back to `false` leaves the ruleset in place; delete it on GitHub. On a free
+account GitHub offers rulesets for public repositories only: private ones are
+skipped.
 
 ### Default branch
 
@@ -153,7 +163,7 @@ Not verified live: updating settings and forks with an App token.
    | Permission | Level | Used for |
    |---|---|---|
    | Repository creation | Write | create repositories and forks |
-   | Administration | Write | change settings (description, visibility, merge methods, default branch) |
+   | Administration | Write | change settings (description, visibility, merge methods, default branch, rulesets) |
    | Contents | Read and write | default-branch check; GitHub requires it to read merge settings |
    | Secrets | Read and write | phase 3 only (rotating secrets); skip until then |
    | Metadata | Read | automatic |
@@ -262,6 +272,6 @@ Actions in the workflows are pinned to commit SHAs. Update them deliberately.
 
 - Only a user account you own or an organization can be managed.
 - Repo renames are not tracked: a renamed repo looks like a new one.
-- Settings not listed above (branch protection, rulesets, topics) are not managed yet.
+- Settings not listed above (branch protection, other rulesets, topics) are not managed yet.
 # git-automation
 # git-automation
