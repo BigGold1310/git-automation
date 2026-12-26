@@ -19,6 +19,8 @@ fork_defaults:                  # forks only; visibility and default branch are
 repos:
   fun4brain:
     description: "Fun4Brain webpage"
+  gnueg:
+    description: "Shared shopping list and emergency pantry for Swiss households. Low stock lands on the list by itself. Offline-first, self-hosted."
   operating-systems:
     description: "Custom Fedora Atomic (Wayblue) images"
     visibility: public
