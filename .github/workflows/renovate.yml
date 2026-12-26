@@ -1,0 +1,94 @@
+name: renovate
+# Self-hosted Renovate for every repository the Renovate GitHub App is installed
+# on. Each repository gets its own job, token and command allowlist.
+on:
+  schedule:
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only log what Renovate would do"
+        type: boolean
+        default: true
+      only:
+        description: "Restrict to one repository name (optional)"
+        type: string
+        default: ""
+      log_level:
+        description: "Renovate log level"
+        type: choice
+        options: [info, debug]
+        default: info
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      repos: ${{ steps.list.outputs.repos }}
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-metadata: read
+      - id: list
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          # Archived repositories are read-only; forks follow their upstream.
+          names="$(gh api --paginate 'installation/repositories?per_page=100' \
+            --jq '.repositories[] | select((.archived or .fork) | not) | .name')"
+          repos="$(jq -Rnc --arg only "$ONLY" \
+            '[inputs | select(. != "" and ($only == "" or . == $only))]' <<<"$names")"
+          if [ "$repos" = "[]" ]; then
+            echo "::error::no repository to process"
+            exit 1
+          fi
+          echo "repos=$repos" >>"$GITHUB_OUTPUT"
+
+  renovate:
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        repo: ${{ fromJSON(needs.discover.outputs.repos) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Limited to this one repository: postUpgradeTasks run repository code.
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ matrix.repo }}
+      - name: Renovate settings
+        env:
+          REPO: ${{ matrix.repo }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          commands="$(jq -c --arg repo "$REPO" '.[$repo] // []' renovate/allowed-commands.json)"
+          echo "RENOVATE_ALLOWED_COMMANDS=$commands" >>"$GITHUB_ENV"
+          if [ "$DRY_RUN" = true ]; then
+            echo "RENOVATE_DRY_RUN=full" >>"$GITHUB_ENV"
+          fi
+      - uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
+        with:
+          token: ${{ steps.app.outputs.token }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository_owner }}/${{ matrix.repo }}
+          LOG_LEVEL: ${{ inputs.log_level || 'info' }}
