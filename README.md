@@ -207,6 +207,36 @@ Do not use a token with more access than this. The tool never needs `delete_repo
 Scheduled and push-triggered runs are live runs. Until you have done the dry run,
 disable the workflow or leave `repos.yaml` with the `CHANGE-ME` owner.
 
+## Renovate
+
+The `renovate` workflow runs self-hosted [Renovate](https://docs.renovatebot.com)
+every 4 hours on every repository its GitHub App is installed on, except
+archived repositories and forks. A repository without a Renovate config first
+gets an onboarding pull request; updates start once it is merged.
+
+### Custom commands
+
+`postUpgradeTasks` commands run only if allowed for that repository in
+`renovate/allowed-commands.json` (repository name -> list of regular
+expressions). Each repository runs in its own job with a token limited to it.
+
+### Setup
+
+1. Create a second GitHub App (keep it apart from the provisioning App), webhook
+   off. Repository permissions: **Contents**, **Pull requests**, **Issues**,
+   **Workflows**, **Checks**, **Commit statuses** read and write;
+   **Administration** and **Dependabot alerts** read. Organization permission
+   (organizations only): **Members** read.
+2. Install it on your account: *All repositories*.
+3. In this repository add the variable `RENOVATE_APP_CLIENT_ID` and the secret
+   `RENOVATE_APP_PRIVATE_KEY`.
+4. Run the workflow manually (dry run is the default) and check the logs.
+5. Delete Renovate workflows in other repositories, and do not also install the
+   hosted Renovate app, so that only one bot manages each repository.
+
+Logs and job names of a public repository are public, including those for your
+private repositories.
+
 ## Development
 
 Tools are pinned in `mise.toml` (`mise install`).
