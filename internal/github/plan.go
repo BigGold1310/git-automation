@@ -13,7 +13,10 @@ import (
 // planCtx is what planning needs to know beyond the spec and the live repo.
 type planCtx struct {
 	OwnerIsOrg   bool
-	BranchExists bool // the configured default branch exists on the live repo
+	BranchExists bool                  // the configured default branch exists on the live repo
+	Ruleset      *gh.RepositoryRuleset // the tool's ruleset, nil if absent
+	// NoRulesets is set when GitHub does not offer rulesets for this repository.
+	NoRulesets bool
 }
 
 // payload travels from Plan to Apply inside target.Action.Data.
@@ -21,6 +24,8 @@ type payload struct {
 	Spec       config.Repo
 	OwnerIsOrg bool
 	Edit       *gh.Repository // fields to send; nil when nothing to send
+	SetRuleset bool           // create or update the force push ruleset
+	RulesetID  int64          // ruleset to update; 0 creates one
 }
 
 // planRepo is pure: it compares the desired spec with the live repository
@@ -39,14 +44,24 @@ func planRepo(spec config.Repo, cur *gh.Repository, pc planCtx) target.Action {
 		}
 	}
 	edit, details := diff(spec, cur, pc.BranchExists)
+	data := payload{Spec: spec, OwnerIsOrg: pc.OwnerIsOrg, Edit: edit}
+	notes := deferredNote(spec, cur, pc)
+	switch {
+	case !spec.BlockForcePush:
+	case pc.NoRulesets:
+		notes = append(notes, "block_force_push skipped: private repositories need a paid GitHub plan")
+	case pc.Ruleset == nil || !rulesetMatches(spec, pc.Ruleset):
+		data.SetRuleset, data.RulesetID = true, pc.Ruleset.GetID()
+		details = append(details, "block force push on "+protectedRef(spec))
+	}
 	if len(details) == 0 {
 		a.Kind = target.Noop
-		a.Details = deferredNote(spec, cur, pc)
+		a.Details = notes
 		return a
 	}
 	a.Kind = target.Update
-	a.Details = append(details, deferredNote(spec, cur, pc)...)
-	a.Data = payload{Spec: spec, OwnerIsOrg: pc.OwnerIsOrg, Edit: edit}
+	a.Details = append(details, notes...)
+	a.Data = data
 	return a
 }
 
@@ -54,7 +69,7 @@ func planMissing(a target.Action, spec config.Repo, pc planCtx) target.Action {
 	if spec.IsFork() {
 		a.Kind = target.CreateFork
 		a.Details = []string{"fork of " + spec.ForkOf, "then apply settings"}
-		a.Data = payload{Spec: spec, OwnerIsOrg: pc.OwnerIsOrg}
+		a.Data = payload{Spec: spec, OwnerIsOrg: pc.OwnerIsOrg, SetRuleset: spec.BlockForcePush}
 		return a
 	}
 	a.Kind = target.Create
@@ -63,7 +78,10 @@ func planMissing(a target.Action, spec config.Repo, pc planCtx) target.Action {
 		fmt.Sprintf("merge methods: %s", strings.Join(spec.MergeMethods, ",")),
 		fmt.Sprintf("default branch %q takes effect with the first push", spec.DefaultBranch),
 	}
-	a.Data = payload{Spec: spec, OwnerIsOrg: pc.OwnerIsOrg, Edit: desired(spec)}
+	if spec.BlockForcePush {
+		a.Details = append(a.Details, "block force push on "+protectedRef(spec))
+	}
+	a.Data = payload{Spec: spec, OwnerIsOrg: pc.OwnerIsOrg, Edit: desired(spec), SetRuleset: spec.BlockForcePush}
 	return a
 }
 

@@ -9,6 +9,7 @@ defaults:                       # normal repositories
   has_wiki: false
   delete_branch_on_merge: true
   merge_methods: [rebase]       # any of: merge, squash, rebase (at least one)
+  block_force_push: true        # no force pushes to the default branch
 
 fork_defaults:                  # forks only; visibility and default branch are
   has_issues: false             # inherited from the upstream and cannot be set
@@ -17,6 +18,8 @@ fork_defaults:                  # forks only; visibility and default branch are
   merge_methods: [rebase]
 
 repos:
+  git-automation:
+    description: "A tool that provisions GitHub and GitLab repos from repos.yaml, configures push mirror from GitHub to the GitLab repo."
   fun4brain:
     description: "Fun4Brain webpage"
   gnueg:

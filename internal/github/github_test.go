@@ -15,22 +15,25 @@ import (
 	"testing"
 	"time"
 
+	gh "github.com/google/go-github/v90/github"
+
 	"github.com/BigGold1310/git-automation/internal/config"
 	"github.com/BigGold1310/git-automation/internal/target"
 )
 
 // fakeGitHub is a tiny in-memory GitHub API.
 type fakeGitHub struct {
-	mu       sync.Mutex
-	repos    []map[string]any // listed + readable repositories
-	branches map[string]bool  // "repo/branch" -> exists
-	calls    []string
-	bodies   map[string]string // "METHOD path" -> last body
-	pageSize int
-	forkGets int    // GET of a forked repo returns 404 this many times first
-	forkName string // full_name the fork request answers with ("" = empty body)
-	appToken bool   // behave like an installation token: no GET /user, no GET /user/repos
-	srv      *httptest.Server
+	mu                sync.Mutex
+	repos             []map[string]any // listed + readable repositories
+	branches          map[string]bool  // "repo/branch" -> exists
+	calls             []string
+	bodies            map[string]string // "METHOD path" -> last body
+	pageSize          int
+	rulesetsForbidden bool
+	forkGets          int    // GET of a forked repo returns 404 this many times first
+	forkName          string // full_name the fork request answers with ("" = empty body)
+	appToken          bool   // behave like an installation token: no GET /user, no GET /user/repos
+	srv               *httptest.Server
 }
 
 func newFake(t *testing.T) *fakeGitHub {
@@ -86,6 +89,14 @@ func (f *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Link", fmt.Sprintf(`<%s%s?page=%d>; rel="next"`, f.srv.URL, r.URL.Path, page+1))
 		}
 		reply(200, f.repos[lo:hi])
+	case r.Method == "GET" && len(p) == 4 && p[3] == "rulesets":
+		if f.rulesetsForbidden {
+			reply(403, map[string]any{"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."})
+			return
+		}
+		reply(200, []any{})
+	case r.Method == "POST" && len(p) == 4 && p[3] == "rulesets":
+		reply(201, map[string]any{"id": 1})
 	case r.Method == "GET" && len(p) == 3 && p[0] == "repos":
 		if f.forkGets > 0 {
 			f.forkGets--
@@ -391,5 +402,61 @@ func TestForkAnsweredWithDifferentNameIsReported(t *testing.T) {
 	var w *target.WarningError
 	if !errors.As(err, &w) || !strings.Contains(err.Error(), "me/cli, not me/my-fork") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestBlockForcePushIsCreatedOnce(t *testing.T) {
+	spec := s("app", "An app")
+	spec.BlockForcePush = true
+	a := planRepo(spec, live(spec), planCtx{})
+	if p, ok := a.Data.(payload); !ok || !p.SetRuleset || p.RulesetID != 0 || p.Edit != nil {
+		t.Fatalf("want ruleset create only, got %s %+v", a.Kind, a.Data)
+	}
+
+	rs := desiredRuleset(spec)
+	rs.ID = gh.Ptr(int64(7))
+	if a := planRepo(spec, live(spec), planCtx{Ruleset: &rs}); a.Kind != target.Noop {
+		t.Fatalf("want noop, got %s %v", a.Kind, a.Details)
+	}
+
+	rs.Enforcement = gh.RulesetEnforcementDisabled
+	a = planRepo(spec, live(spec), planCtx{Ruleset: &rs})
+	if p, ok := a.Data.(payload); !ok || p.RulesetID != 7 {
+		t.Fatalf("want update of ruleset 7, got %s %+v", a.Kind, a.Data)
+	}
+}
+
+func TestForcePushRulesetPlanAndApply(t *testing.T) {
+	for _, forbidden := range []bool{false, true} {
+		f := newFake(t)
+		f.rulesetsForbidden = forbidden
+		f.repos = []map[string]any{repoJSON("app", "An app", nil)}
+		spec := s("app", "An app")
+		spec.BlockForcePush = true
+		tg := f.target(t)
+
+		plan, err := tg.Plan(context.Background(), target.PlanRequest{Specs: []config.Repo{spec}, All: []config.Repo{spec}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := plan.Actions[0]
+		if forbidden {
+			if a.Kind != target.Noop {
+				t.Fatalf("free private repo: want noop, got %s %v", a.Kind, a.Err)
+			}
+			continue
+		}
+		if err := tg.Apply(context.Background(), a); err != nil {
+			t.Fatal(err)
+		}
+		if w := f.writes(); len(w) != 1 || w[0] != "POST /repos/me/app/rulesets" {
+			t.Fatalf("writes = %v", w)
+		}
+		body := f.bodies["POST /repos/me/app/rulesets"]
+		for _, frag := range []string{`"non_fast_forward"`, `"refs/heads/main"`, `"enforcement":"active"`} {
+			if !strings.Contains(body, frag) {
+				t.Errorf("ruleset body missing %s: %s", frag, body)
+			}
+		}
 	}
 }

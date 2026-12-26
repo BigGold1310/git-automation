@@ -38,6 +38,7 @@ type Repo struct {
 	HasWiki             bool
 	DeleteBranchOnMerge bool
 	MergeMethods        []string // subset of merge, squash, rebase
+	BlockForcePush      bool     // forbid force pushes to the default branch
 	ForkOf              string   // "owner/repo" of the upstream, empty if not a fork
 }
 
@@ -68,6 +69,7 @@ type common struct {
 	HasWiki             *bool    `yaml:"has_wiki"`
 	DeleteBranchOnMerge *bool    `yaml:"delete_branch_on_merge"`
 	MergeMethods        []string `yaml:"merge_methods"`
+	BlockForcePush      *bool    `yaml:"block_force_push"`
 }
 
 // repoDefaults apply to normal repositories.
@@ -202,6 +204,8 @@ func merge(name string, cfg file, e entry) (Repo, []string) {
 	r.HasIssues = boolOr(e.HasIssues, base.HasIssues, !r.IsFork())
 	r.HasWiki = boolOr(e.HasWiki, base.HasWiki, false)
 	r.DeleteBranchOnMerge = boolOr(e.DeleteBranchOnMerge, base.DeleteBranchOnMerge, true)
+
+	r.BlockForcePush = boolOr(e.BlockForcePush, base.BlockForcePush, false)
 
 	methods := e.MergeMethods
 	if methods == nil {
