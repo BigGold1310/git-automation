@@ -247,6 +247,17 @@ expressions). Each repository runs in its own job with a token limited to it.
 Logs and job names of a public repository are public, including those for your
 private repositories.
 
+## Releases
+
+Commits must follow [Conventional Commits](https://www.conventionalcommits.org);
+pull requests are checked with [cocogitto](https://docs.cocogitto.io). Run
+`cog install-hook --all` once to check locally too.
+
+On every push to `main` the `release` workflow tags the next version and
+publishes the image (including `latest`): `fix:` is a patch release, `feat:` a
+minor one, and a breaking change (`feat!:`) a major one (a minor one before
+1.0.0). Other types such as `docs:`, `ci:` or `chore:` release nothing.
+
 ## Development
 
 Tools are pinned in `mise.toml` (`mise install`).

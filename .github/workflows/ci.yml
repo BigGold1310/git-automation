@@ -1,13 +1,27 @@
 name: ci
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call: # run by the release workflow on main
 
 permissions:
   contents: read
 
 jobs:
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: cocogitto
+      - name: Conventional commits
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: cog check "$RANGE"
+
   test:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,11 @@
+# Conventional commits, and versions derived from them (see README "Releases").
+ignore_merge_commits = true
+from_latest_tag = true # history before the first release does not comply
+tag_prefix = "v"
+disable_changelog = true
+
+# Enable locally with: cog install-hook --all
+[git_hooks.commit-msg]
+script = """#!/bin/sh
+exec cog verify --file "$1"
+"""
