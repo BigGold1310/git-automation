@@ -1,0 +1,55 @@
+name: release
+# Tags main with the next version derived from its conventional commits, then
+# publishes the image for that tag.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  tag:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # needs the history and tags
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: cocogitto
+      - id: bump
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Does nothing when no commit since the last tag calls for a release.
+          cog bump --auto --disable-bump-commit
+          tag="$(git tag --points-at HEAD --list 'v*' --sort=-v:refname | head -n1)"
+          if [ -n "$tag" ]; then
+            git push origin "refs/tags/$tag"
+            echo "version=$tag" >>"$GITHUB_OUTPUT"
+          fi
+
+  image:
+    needs: tag
+    if: needs.tag.outputs.version != ''
+    permissions:
+      contents: read
+      packages: write
+    # A tag pushed with GITHUB_TOKEN does not trigger workflows, so call it.
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.tag.outputs.version }}

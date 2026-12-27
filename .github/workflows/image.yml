@@ -6,6 +6,12 @@ on:
     branches: [main]
     paths: ["**.go", "go.*", ".ko.yaml", ".github/workflows/image.yml"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "Release tag, e.g. v1.2.3"
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -31,13 +37,12 @@ jobs:
         run: echo "$GITHUB_TOKEN" | ko login ghcr.io --username "$ACTOR" --password-stdin
       - name: Build and push
         env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
+          RELEASE: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
           set -euo pipefail
           tags="sha-${GITHUB_SHA::7}"
-          if [ "$REF_TYPE" = tag ]; then
-            VERSION="${REF_NAME#v}"
+          if [ -n "$RELEASE" ]; then
+            VERSION="${RELEASE#v}"
             tags="$tags,$VERSION,latest"
           else
             VERSION="edge-${GITHUB_SHA::7}"
